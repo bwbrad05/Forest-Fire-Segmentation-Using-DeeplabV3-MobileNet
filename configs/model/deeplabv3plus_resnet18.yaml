@@ -1,0 +1,13 @@
+# Comparison baseline: DeepLabV3+ + ResNet-18
+# Same protocol as the primary model (AdamW lr 1e-4, poly schedule, 100 epochs,
+# asymmetric unified focal loss, ImageNet encoder weights, 8 Landsat-8 bands).
+_target_: neural_net.DeepLabV3Plus
+arch: deeplabv3plus
+encoder_name: resnet18
+n_channels: 8             # Landsat-8: B1 B2 B3 B4 B5 B6 B7 B9
+n_classes: 2
+learning_rate: 1.0e-4
+loss_fn: asymmetric_unified_focal
+encoder_weights: imagenet
+tta: false
+scheduler: poly

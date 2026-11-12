@@ -59,6 +59,8 @@ class DeepLabV3Plus(pl.LightningModule):
         Per-class weight w_c for the WCE term.
     scheduler : str
         'poly' or 'warmup_cosine' (Lyu et al., equation 21).
+    arch : str
+        'deeplabv3plus' (default), 'unet' or 'segformer'.
     """
 
     def __init__(
@@ -79,6 +81,7 @@ class DeepLabV3Plus(pl.LightningModule):
         scheduler: str = "poly",
         warmup_epochs: Optional[int] = None,
         min_lr_ratio: float = 1e-3,
+        arch: str = "deeplabv3plus",
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
@@ -86,19 +89,34 @@ class DeepLabV3Plus(pl.LightningModule):
         # SMP rescales a pretrained first convolution to any ``in_channels``, so
         # the old ``if n_channels == 3`` guard silently discarded ImageNet
         # weights for every multi-band run — i.e. always, here.
-        self.model = smp.DeepLabV3Plus(
+        # ``arch`` picks the SMP architecture so the same training/eval code serves the
+        # comparison baselines: 'deeplabv3plus' (default, ablations A/B), 'unet'
+        # (U-Net) and 'segformer' (SegFormer, e.g. encoder_name='mit_b0').
+        archs = {
+            "deeplabv3plus": smp.DeepLabV3Plus,
+            "unet": smp.Unet,
+            "segformer": smp.Segformer,
+        }
+        if arch not in archs:
+            raise ValueError(f"Unknown arch '{arch}'. Choose from {sorted(archs)}.")
+        extra = {}
+        if arch == "deeplabv3plus" and aspp_dropout is not None:
+            extra["decoder_aspp_dropout"] = aspp_dropout
+        self.model = archs[arch](
             encoder_name=encoder_name,
             encoder_weights=encoder_weights,
             in_channels=n_channels,
             classes=n_classes,
-            **({} if aspp_dropout is None else {"decoder_aspp_dropout": aspp_dropout}),
+            **extra,
         )
 
         # Same helper as the MobileViT model, so every switch means the same
         # thing across all three backbones and the ablation stays comparable.
-        apply_enhancements(
-            self.model, attention, strip_pooling, decoder_attention, aspp_dropout
-        )
+        # The ASPP/decoder switches only exist for DeepLabV3+.
+        if arch == "deeplabv3plus":
+            apply_enhancements(
+                self.model, attention, strip_pooling, decoder_attention, aspp_dropout
+            )
 
         if loss_fn == "bce_dice":
             self.loss = BCEDiceLoss(bce_weight=bce_weight, pos_weight=bce_pos_weight)

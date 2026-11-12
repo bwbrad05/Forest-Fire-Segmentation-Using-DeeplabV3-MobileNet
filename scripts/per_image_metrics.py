@@ -44,7 +44,7 @@ import utils.haze as haze  # noqa: E402
 from lightning_modules import IndonesiaDataset  # noqa: E402
 from lightning_modules.indonesia_datamodule import _read_id_list  # noqa: E402
 from lightning_modules.scene_splits import scene_key  # noqa: E402
-from neural_net import DeepLabV3PlusMobileViT  # noqa: E402
+from neural_net import DeepLabV3Plus, DeepLabV3PlusMobileViT  # noqa: E402
 
 DEFAULT_LIST = "configs/exclusions/smoke_tiles.txt"
 DEFAULT_SMOKE_CSV = "outputs/smoke/smoke_scores.csv"
@@ -144,7 +144,11 @@ def main():
     for fold in args.folds:
         ckpt, how = best_checkpoint(crossval / f"fold{fold}")
         print(f"fold {fold}: {ckpt.name}  ({how})")
-        model = DeepLabV3PlusMobileViT.load_from_checkpoint(
+        # SMP baselines (U-Net, SegFormer, ResNet DeepLabV3+) store ``encoder_name``;
+        # the MobileViT model stores ``backbone``.
+        hp = torch.load(ckpt, map_location="cpu", weights_only=False)["hyper_parameters"]
+        cls = DeepLabV3Plus if "encoder_name" in hp else DeepLabV3PlusMobileViT
+        model = cls.load_from_checkpoint(
             ckpt, map_location=device, encoder_weights=None).to(device).eval()
         ds = IndonesiaDataset(root=args.root, folds=[fold], augment=False)
         with torch.no_grad():
