@@ -1,7 +1,7 @@
 # Segmentasi Area Kebakaran Hutan dan Lahan pada Citra Satelit  
 ## Menggunakan DeepLabV3+ dengan Backbone MobileViT untuk Wilayah Tropis Indonesia
 
-**Bradley Widjaja — 5025231036**  
+**Bradley Widjaja - 5025231036**  
 Final Year Research (Tugas Akhir)
 
 ---
@@ -63,11 +63,11 @@ Three backbone variants are compared to validate MobileViT's advantage:
 
 ## Datasets
 
-### Primary — Indonesian Burned Area Dataset
+### Primary - Indonesian Burned Area Dataset
 - **Sensor**: Landsat-8 Surface Reflectance
 - **Size**: 227 images, 512×512 pixels
 - **Bands**: B2 B3 B4 B5 (NIR) B6 (SWIR1) B7 (SWIR2) → 6 channels
-- **Labels**: Binary mask — burned (1) / non-burned (0)
+- **Labels**: Binary mask - burned (1) / non-burned (0)
 - **Split**: 5-fold cross-validation
 - **Location**: `data/indonesia/`
 
@@ -100,13 +100,13 @@ pip install -r requirements.txt
 ## Training
 
 ```bash
-# Primary model — Experiment C (MobileViT-XXS, Landsat-8)
+# Primary model - Experiment C (MobileViT-XXS, Landsat-8)
 python main.py mode=train model=deeplabv3plus_mobilevit_xxs dataset=indonesia
 
-# Ablation A — ResNet-50 baseline
+# Ablation A - ResNet-50 baseline
 python main.py mode=train model=deeplabv3plus_resnet50 dataset=indonesia
 
-# Ablation B — MobileNetV3 baseline
+# Ablation B - MobileNetV3 baseline
 python main.py mode=train model=deeplabv3plus_mobilenetv3 dataset=indonesia
 
 # 5-fold cross-validation
@@ -159,7 +159,7 @@ python visualize.py ckpt_path=checkpoints/resnet50.ckpt model=deeplabv3plus_resn
 > **Windows note:** if the virtualenv is not activated, call its Python directly:
 > `.venv/Scripts/python.exe visualize.py ckpt_path=checkpoints/last.ckpt`
 
-`ckpt_path` is **required** — running `python visualize.py` alone raises an error.
+`ckpt_path` is **required** - running `python visualize.py` alone raises an error.
 
 ### Options (Hydra overrides)
 | Key           | Default                  | Description                                   |
@@ -184,7 +184,7 @@ prediction, ground-truth overlay, prediction overlay, and burned-class probabili
 
 Two imbalance-aware losses are supported (burned pixels < 5% of total):
 
-**Asymmetric Unified Focal Loss** (default — `loss_fn: asymmetric_unified_focal`)  
+**Asymmetric Unified Focal Loss** (default - `loss_fn: asymmetric_unified_focal`)  
 Combines Asymmetric Focal Tversky Loss + Asymmetric Focal Loss.
 Weights foreground (burned) pixels more heavily than background.
 
@@ -196,11 +196,11 @@ Pixel-level cross-entropy + region-level Dice overlap.
 
 ## Preprocessing Pipeline
 
-1. **Band normalisation** — Z-score using pre-computed statistics
+1. **Band normalisation** - Z-score using pre-computed statistics
    (Landsat-8 statistics are hard-coded in `indonesia_datamodule.py`)
-2. **Cloud masking** — pixels flagged as cloud/shadow are zero-filled;
+2. **Cloud masking** - pixels flagged as cloud/shadow are zero-filled;
    patches with > 30% cloud coverage are skipped
-3. **Spatial resizing** — images are resized to 512×512 if necessary
+3. **Spatial resizing** - images are resized to 512×512 if necessary
 4. **Augmentation** (training only):
    - Random horizontal / vertical flip
    - Random 90° rotation (k ∈ {1, 2, 3})
