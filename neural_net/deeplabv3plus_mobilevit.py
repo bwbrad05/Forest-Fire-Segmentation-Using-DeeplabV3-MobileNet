@@ -240,6 +240,9 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
         min_lr_ratio: float = 1e-3,
     ):
         super().__init__()
+        # Hydra passes a ListConfig; keep a plain tuple so the checkpoint hparams load
+        # under torch.load(weights_only=True) (PyTorch >= 2.6 default).
+        atrous_rates = tuple(int(r) for r in atrous_rates)
         self.save_hyperparameters()
 
         # Model ------------------------------------------------------------ #
