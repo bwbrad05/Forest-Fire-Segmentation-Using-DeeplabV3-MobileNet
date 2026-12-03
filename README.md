@@ -91,8 +91,18 @@ data/
 
 ## Installation
 
+Install PyTorch first (it is not listed in `requirements.txt`, so the right build is picked for your machine), then the remaining packages.
+
 ```bash
+# CUDA machine (swap cu124 for the CUDA version your driver supports)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# CPU machine
+# pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
 pip install -r requirements.txt
+
+# check that the GPU is visible
+python -c "import torch; print(torch.cuda.is_available())"
 ```
 
 ---
@@ -270,8 +280,11 @@ python main.py dataset.batch_size=4 dataset.test_fold=2
 # Use BCE+Dice loss instead of focal (= weighted CE + Dice)
 python main.py model.loss_fn=bce_dice model.bce_weight=0.6
 
-# Enhanced DeepLabV3+ modules (see CHANGES_SINCE_MEETING.md Part F)
+# Enhanced DeepLabV3+ modules (strip pooling and coordinate attention)
 python main.py model.strip_pooling=true model.attention=ca
+
+# ASPP dilation rates (default 6, 12, 18)
+python main.py model.atrous_rates=[2,4,8]
 
 # CPU debug run
 python main.py trainer=default_cpu dataset.test_fold=0

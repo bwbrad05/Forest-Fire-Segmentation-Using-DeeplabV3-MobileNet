@@ -2,26 +2,40 @@
 # Requirements for: Segmentasi Area Kebakaran Hutan dan Lahan pada Citra Satelit
 #   DeepLabV3+ with MobileViT backbone (Bradley Widjaja - 5025231036)
 #
-# Generated from the working .venv (Python 3.11, Windows, CPU build).
+# One file for both CPU and GPU machines. torch / torchvision are NOT listed:
+# on Windows the PyPI wheel is CPU-only, so listing them here would silently
+# install a CPU build and leave the GPU idle. Install them FIRST from the
+# PyTorch index, then install this file.
 #
-# NOTE on PyTorch: the pinned torch/torchvision below resolve to CPU builds on
-# Windows. Do NOT just `pip install -r requirements.txt` on a CUDA machine --
-# you will get a CPU build and the GPU will sit idle.
+#   python -m venv .venv            (or: conda create -n firenet python=3.11 -y)
 #
+#   CUDA machine:
+#     pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+#     (swap cu124 for the CUDA version your driver supports, see https://pytorch.org)
 #   CPU machine:
-#     pip install torch==2.12.0 torchvision==0.27.0 --index-url https://download.pytorch.org/whl/cpu
+#     pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 #
-#   CUDA machine (install FIRST, then `pip install -r requirements.txt`):
-#     pip install torch==2.12.0 torchvision==0.27.0 --index-url https://download.pytorch.org/whl/cu124
-#     (swap cu124 for the CUDA version your driver supports -- see https://pytorch.org)
+#   pip install -r requirements.txt
 #
-#   Verify the GPU is actually visible before training:
-#     python -c "import torch; print(torch.cuda.is_available())"
+# Do not pin torch to an exact version: each PyTorch index carries a different
+# set of releases and an exact pin can fail with "No matching distribution".
+# The project was developed on torch 2.12.0 / torchvision 0.27.0 (CPU) and run
+# on the GPU machine with the CUDA build of the same family.
+#
+# rasterio is intentionally absent. Its pip wheel bundles its own GDAL, which can
+# crash next to conda's GDAL (silent 0xC0000374). The pipeline only reads pixel
+# arrays, so indonesia_datamodule.py falls back to tifffile (identical arrays).
+# Install rasterio (1.4.4) only if you need geospatial metadata.
+#
+# Keep the environment pure-pip. Mixing conda-installed scientific packages pulls
+# in a second OpenMP runtime and the process aborts with "OMP: Error #15".
+#
+# Verify before training:
+#   python -c "import sys, torch; print(sys.executable); print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
+#   torch.version.cuda must not be None and torch.cuda.is_available() must be True.
 # ---------------------------------------------------------------------------
 
-# --- Deep learning core ---
-torch==2.12.0
-torchvision==0.27.0
+# --- Deep learning core (torch / torchvision installed separately) ---
 torchmetrics==1.9.0
 pytorch-lightning==2.6.5
 
@@ -33,8 +47,7 @@ segmentation_models_pytorch==0.5.0
 hydra-core==1.3.2
 omegaconf==2.3.0
 
-# --- Data / geospatial ---
-rasterio==1.4.4
+# --- Data (tifffile is the GDAL-free GeoTIFF reader) ---
 tifffile==2026.3.3
 numpy==2.4.6
 polars==1.41.2
@@ -45,6 +58,10 @@ scikit-image==0.26.0
 # --- Visualisation / logging ---
 matplotlib==3.10.9
 rich==15.0.0
+# tensorboard: without it Lightning falls back to the CSV logger only. main.py
+# attaches both when run_name is set, so `tensorboard --logdir lightning_logs`
+# works during a run and metrics.csv is still written for the plotting scripts.
+tensorboard==2.20.0
 
-# --- Experiment tracking (optional; TensorBoard/CSV used if absent) ---
+# --- Experiment tracking (optional; CSV logger used if absent) ---
 comet_ml==3.58.1

@@ -136,3 +136,8 @@ dmypy.json
 
 # generated training log
 runrun.txt
+
+# Text files are not tracked, except the dependency list and the tile exclusion list
+*.txt
+!requirements.txt
+!configs/exclusions/smoke_tiles.txt
