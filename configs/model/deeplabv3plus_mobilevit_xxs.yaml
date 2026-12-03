@@ -14,6 +14,7 @@ tta: false                # set true (model.tta=true) for 8-way test-time augmen
 attention: null           # cbam | ca -> attention on the ASPP input & low-level skip
 strip_pooling: false      # true -> adds a 6th, strip-pooling branch to the ASPP (their 2.2.3)
 decoder_attention: null   # ca -> re-weights the fused decoder features (their eq. 19-20)
+atrous_rates: [6, 12, 18]   # ASPP dilation rates; eksperimen: model.atrous_rates=[2,4,8]
 aspp_dropout: null        # null keeps this model's existing default; the paper uses 0.5,
                           # which is contraindicated while this model is underfitting
 

@@ -33,6 +33,7 @@ def _build_model(
     strip_pooling: bool = False,
     decoder_attention: Optional[str] = None,
     aspp_dropout: Optional[float] = None,
+    atrous_rates: tuple = (6, 12, 18),
 ) -> nn.Module:
     """
     Build a DeepLabV3+ model with the requested backbone.
@@ -102,7 +103,7 @@ def _build_model(
             aspp_separable=False,
             aspp_dropout=0.0 if aspp_dropout is None else aspp_dropout,
             out_channels=256,
-            atrous_rates=(6, 12, 18),
+            atrous_rates=tuple(atrous_rates),
             output_stride=16,
         )
         model.segmentation_head = SegmentationHead(
@@ -233,6 +234,7 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
         strip_pooling: bool = False,
         decoder_attention: Optional[str] = None,
         aspp_dropout: Optional[float] = None,
+        atrous_rates: tuple = (6, 12, 18),
         scheduler: Literal["poly", "warmup_cosine"] = "poly",
         warmup_epochs: Optional[int] = None,
         min_lr_ratio: float = 1e-3,
@@ -250,6 +252,7 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
             strip_pooling,
             decoder_attention,
             aspp_dropout,
+            tuple(atrous_rates),
         )
 
         # Loss ------------------------------------------------------------- #
