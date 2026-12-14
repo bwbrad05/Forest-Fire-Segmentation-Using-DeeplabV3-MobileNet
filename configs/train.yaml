@@ -15,6 +15,20 @@ defaults:
 mode: train          # train | test | predict | crossval | efficiency | efficiency_sweep | lr_find
 ckpt_path: null
 
+# mode=crossval only: which folds to run. Lists the folds still missing to continue an
+# interrupted sweep, e.g. crossval_folds=[2,3,4]. A partial run writes
+# summary_folds_<ids>.csv instead of summary.csv.
+crossval_folds: [0, 1, 2, 3, 4]
+
+# Random seed for every mode (47 = the seed of all earlier runs).
+seed: 47
+
+# mode=crossval only: repeat the whole sweep once per seed, e.g. seeds=[47,123,2024].
+# Each seed goes to lightning_logs/crossval_<run_name>_seed<S>/ and the per-seed means
+# are aggregated in lightning_logs/crossval_<run_name>_seeds/summary_seeds.csv.
+# null keeps the single-seed behaviour and folder names.
+seeds: null
+
 # Name this run. When set, logs and checkpoints go to lightning_logs/<run_name>/
 # instead of an auto-numbered version_N, which is what makes an ablation sweep
 # readable afterwards (scripts/run_ablation.ps1 sets it per variant).

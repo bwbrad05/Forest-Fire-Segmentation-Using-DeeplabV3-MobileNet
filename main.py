@@ -111,10 +111,101 @@ def default_loggers(run_name=None):
     return active
 
 
+def run_crossval(cfg, fold_ids, seed, dir_name):
+    """Train and test one cross-validation sweep with a fixed seed.
+
+    The seed is set once before the first fold and the folds then run in order,
+    which is exactly what the original single-seed code did with seed 47, so
+    ``seed=47`` reproduces the earlier runs. Logs, checkpoints and the summary go
+    to ``lightning_logs/<dir_name>/``. Returns ``{metric: (mean, std)}`` over the
+    folds, or ``{}`` if nothing was tested.
+    """
+    pl.seed_everything(seed, True)
+    fold_results = []
+    for fold in fold_ids:
+        log.info("=== Seed %d | cross-validation fold %d (running folds %s) ===",
+                 seed, fold, fold_ids)
+        cfg["dataset"]["test_fold"] = fold
+        fold_dm = instantiate(cfg["dataset"])
+        fold_model = instantiate(cfg["model"])
+        # Same protocol as `mode=train`: monitored checkpointing so that
+        # ckpt_path="best" below resolves to the best-val_loss epoch rather
+        # than the last one, plus a per-fold CSV log for the loss/IoU curves.
+        fold_dir = Path("lightning_logs") / dir_name / f"fold{fold}"
+        fold_trainer = pl.Trainer(
+            **cfg["trainer"],
+            logger=loggers.CSVLogger("lightning_logs", name=dir_name, version=f"fold{fold}"),
+            # Per-fold checkpoint directory: without it every fold writes
+            # into the same folder and collides into last-v1, last-v2, ...
+            callbacks=make_callbacks(
+                str(fold_dir / "checkpoints"), cfg.get("progress_bar", "rich")
+            ),
+        )
+        fold_trainer.fit(fold_model, datamodule=fold_dm)
+        results = fold_trainer.test(fold_model, datamodule=fold_dm, ckpt_path="best")
+        fold_results.append(results[0] if results else {})
+        log.info("Seed %d fold %d results: %s", seed, fold, results)
+
+    if not fold_results:
+        return {}
+
+    # Print aggregated results, and persist them so a closed terminal
+    # does not lose the outcome of a multi-hour run.
+    all_keys = sorted(fold_results[0].keys())
+    summary = {}
+    partial = sorted(fold_ids) != list(range(5))
+    print(f"\n===== Seed {seed}: Cross-Validation Summary (folds {fold_ids}) ====="
+          if partial else f"\n===== Seed {seed}: 5-Fold Cross-Validation Summary =====")
+    for key in all_keys:
+        vals = [r.get(key, 0) for r in fold_results]
+        mean = sum(vals) / len(vals)
+        std = (sum((v - mean) ** 2 for v in vals) / len(vals)) ** 0.5
+        summary[key] = (mean, std)
+        print(f"  {key:<35s}: {mean:.4f} ± {std:.4f}")
+    print("=" * 47 + "\n")
+
+    out_dir = Path("lightning_logs") / dir_name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # A partial sweep must not overwrite, or pass for, a full 5-fold summary.
+    summary_name = ("summary_folds_" + "_".join(str(f) for f in fold_ids) + ".csv"
+                    if partial else "summary.csv")
+    with open(out_dir / summary_name, "w", newline="", encoding="utf8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["metric"] + [f"fold{i}" for i in fold_ids] + ["mean", "std"])
+        for key in all_keys:
+            mean, std = summary[key]
+            writer.writerow([key] + [r.get(key, "") for r in fold_results]
+                            + [f"{mean:.6f}", f"{std:.6f}"])
+    log.info("Cross-validation summary written to %s", out_dir / summary_name)
+    return summary
+
+
+def write_seed_summary(per_seed, out_dir):
+    """Aggregate several seeds: one column per seed holding that seed's 5-fold
+    mean, then the mean and (population) std of those per-seed means. The std
+    here measures run-to-run variation caused by the seed, not fold variation."""
+    seeds = list(per_seed)
+    keys = sorted(per_seed[seeds[0]].keys())
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"\n===== Summary over seeds {seeds} (mean of 5-fold means) =====")
+    with open(out_dir / "summary_seeds.csv", "w", newline="", encoding="utf8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["metric"] + [f"seed{x}" for x in seeds] + ["mean", "std"])
+        for key in keys:
+            vals = [per_seed[x][key][0] for x in seeds if key in per_seed[x]]
+            mean = sum(vals) / len(vals)
+            std = (sum((v - mean) ** 2 for v in vals) / len(vals)) ** 0.5
+            print(f"  {key:<35s}: {mean:.4f} ± {std:.4f}")
+            writer.writerow([key] + [f"{v:.6f}" for v in vals] + [f"{mean:.6f}", f"{std:.6f}"])
+    print("=" * 47 + "\n")
+    log.info("Seed summary written to %s", out_dir / "summary_seeds.csv")
+
+
 @hydra.main(version_base=None, config_path="configs", config_name="train")
 def main(cfg: DictConfig):
-    # Reproducibility
-    pl.seed_everything(47, True)
+    # Reproducibility. ``seed`` (default 47) is the single seed used by every mode;
+    # mode=crossval can instead loop over ``seeds`` (see run_crossval below).
+    pl.seed_everything(int(cfg.get("seed", 47)), True)
 
     mode = cfg.get("mode", "train")
 
@@ -222,70 +313,28 @@ def main(cfg: DictConfig):
         trainer.predict(pl_model, datamodule=datamodule, ckpt_path=cfg.ckpt_path)
 
     elif mode == "crossval":
-        # Run 5-fold cross-validation sequentially
-        fold_results = []
-        for fold in range(5):
-            log.info("=== Cross-validation fold %d/5 ===", fold + 1)
-            cfg["dataset"]["test_fold"] = fold
-            fold_dm = instantiate(cfg["dataset"])
-            fold_model = instantiate(cfg["model"])
-            # Same protocol as `mode=train`: monitored checkpointing so that
-            # ckpt_path="best" below resolves to the best-val_loss epoch rather
-            # than the last one, plus a per-fold CSV log for the loss/IoU curves.
-            fold_dir = (
-                Path("lightning_logs")
-                / f"crossval_{cfg.get('run_name') or cfg.get('model_name', 'model')}"
-                / f"fold{fold}"
-            )
-            fold_trainer = pl.Trainer(
-                **cfg["trainer"],
-                logger=loggers.CSVLogger(
-                    "lightning_logs",
-                    name=fold_dir.parent.name,
-                    version=f"fold{fold}",
-                ),
-                # Per-fold checkpoint directory: without it every fold writes
-                # into the same folder and collides into last-v1, last-v2, ...
-                callbacks=make_callbacks(
-                    str(fold_dir / "checkpoints"), cfg.get("progress_bar", "rich")
-                ),
-            )
-            fold_trainer.fit(fold_model, datamodule=fold_dm)
-            results = fold_trainer.test(fold_model, datamodule=fold_dm, ckpt_path="best")
-            fold_results.append(results[0] if results else {})
-            log.info("Fold %d results: %s", fold, results)
-
-        # Print aggregated results, and persist them so a closed terminal
-        # does not lose the outcome of a multi-hour run.
-        if fold_results:
-            all_keys = sorted(fold_results[0].keys())
-            summary = {}
-            print("\n===== 5-Fold Cross-Validation Summary =====")
-            for key in all_keys:
-                vals = [r.get(key, 0) for r in fold_results]
-                mean = sum(vals) / len(vals)
-                std  = (sum((v - mean) ** 2 for v in vals) / len(vals)) ** 0.5
-                summary[key] = (mean, std)
-                print(f"  {key:<35s}: {mean:.4f} ± {std:.4f}")
-            print("=" * 47 + "\n")
-
-            # Must match the per-fold directory built above, which prefers
-            # run_name — otherwise the folds and their summary land in two
-            # different folders.
-            out_dir = (
-                Path("lightning_logs")
-                / f"crossval_{cfg.get('run_name') or cfg.get('model_name', 'model')}"
-            )
-            out_dir.mkdir(parents=True, exist_ok=True)
-            with open(out_dir / "summary.csv", "w", newline="", encoding="utf8") as fh:
-                writer = csv.writer(fh)
-                writer.writerow(["metric"] + [f"fold{i}" for i in range(len(fold_results))]
-                                + ["mean", "std"])
-                for key in all_keys:
-                    mean, std = summary[key]
-                    writer.writerow([key] + [r.get(key, "") for r in fold_results]
-                                    + [f"{mean:.6f}", f"{std:.6f}"])
-            log.info("Cross-validation summary written to %s", out_dir / "summary.csv")
+        # Run cross-validation sequentially. ``crossval_folds`` (default all five)
+        # lets an interrupted sweep be continued: folds whose checkpoints already
+        # exist are simply left out of the list.
+        fold_ids = [int(f) for f in cfg.get("crossval_folds", range(5))]
+        base_name = cfg.get("run_name") or cfg.get("model_name", "model")
+        seeds = cfg.get("seeds")
+        if not seeds:
+            # Single seed: identical behaviour and folder names to before.
+            run_crossval(cfg, fold_ids, int(cfg.get("seed", 47)), f"crossval_{base_name}")
+        else:
+            # Several seeds: the whole 5-fold sweep is repeated once per seed, each
+            # into its own crossval_<name>_seed<S>/ folder, then the per-seed means
+            # are aggregated into crossval_<name>_seeds/summary_seeds.csv.
+            seeds = [int(x) for x in seeds]
+            per_seed = {}
+            for seed in seeds:
+                log.info("##### Seed %d (seeds %s) #####", seed, seeds)
+                summary = run_crossval(cfg, fold_ids, seed, f"crossval_{base_name}_seed{seed}")
+                if summary:
+                    per_seed[seed] = summary
+            if per_seed:
+                write_seed_summary(per_seed, Path("lightning_logs") / f"crossval_{base_name}_seeds")
 
     elif mode == "efficiency":
         from utils import model_efficiency_report
