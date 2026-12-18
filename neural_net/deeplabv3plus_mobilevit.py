@@ -34,6 +34,7 @@ def _build_model(
     decoder_attention: Optional[str] = None,
     aspp_dropout: Optional[float] = None,
     atrous_rates: tuple = (6, 12, 18),
+    aspp_separable: bool = False,
 ) -> nn.Module:
     """
     Build a DeepLabV3+ model with the requested backbone.
@@ -65,6 +66,12 @@ def _build_model(
         Dropout on the ASPP fusion projection. None keeps each path's existing
         default (0.0 for MobileViT, SMP's own 0.5 for the ablation encoders) so
         previous runs stay reproducible; set a number to pin both paths to it.
+    atrous_rates : tuple
+        Dilation rates of the three atrous ASPP branches.
+    aspp_separable : bool
+        False (default, all earlier runs) keeps standard 3x3 atrous convolutions.
+        True replaces each with a depthwise-separable one (depthwise 3x3 atrous +
+        pointwise 1x1): same receptive field, far fewer parameters.
 
     Returns
     -------
@@ -100,7 +107,7 @@ def _build_model(
         model.decoder = DeepLabV3PlusDecoder(
             encoder_channels=encoder.out_channels,
             encoder_depth=len(encoder.out_channels) - 1,
-            aspp_separable=False,
+            aspp_separable=bool(aspp_separable),
             aspp_dropout=0.0 if aspp_dropout is None else aspp_dropout,
             out_channels=256,
             atrous_rates=tuple(atrous_rates),
@@ -134,6 +141,7 @@ def _build_model(
             encoder_weights=encoder_weights,
             in_channels=in_channels,
             classes=n_classes,
+            decoder_aspp_separable=bool(aspp_separable),
             **({} if aspp_dropout is None else {"decoder_aspp_dropout": aspp_dropout}),
         )
         return apply_enhancements(
@@ -235,6 +243,7 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
         decoder_attention: Optional[str] = None,
         aspp_dropout: Optional[float] = None,
         atrous_rates: tuple = (6, 12, 18),
+        aspp_separable: bool = False,
         scheduler: Literal["poly", "warmup_cosine"] = "poly",
         warmup_epochs: Optional[int] = None,
         min_lr_ratio: float = 1e-3,
@@ -256,6 +265,7 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
             decoder_attention,
             aspp_dropout,
             tuple(atrous_rates),
+            bool(aspp_separable),
         )
 
         # Loss ------------------------------------------------------------- #

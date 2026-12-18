@@ -15,6 +15,7 @@ attention: null           # cbam | ca -> attention on the ASPP input & low-level
 strip_pooling: false      # true -> adds a 6th, strip-pooling branch to the ASPP (their 2.2.3)
 decoder_attention: null   # ca -> re-weights the fused decoder features (their eq. 19-20)
 atrous_rates: [6, 12, 18]   # ASPP dilation rates; eksperimen: model.atrous_rates=[2,4,8]
+aspp_separable: false     # true -> atrous 3x3 ASPP branches become depthwise separable
 aspp_dropout: null        # null keeps this model's existing default; the paper uses 0.5,
                           # which is contraindicated while this model is underfitting
 
