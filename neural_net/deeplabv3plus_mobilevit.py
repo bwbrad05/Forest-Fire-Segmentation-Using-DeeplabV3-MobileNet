@@ -17,6 +17,7 @@ from torch.nn import functional as F
 import utils
 from loss import AsymmetricUnifiedFocalLoss, BCEDiceLoss
 from neural_net.enhancements import apply_enhancements
+from neural_net.kan_conv import add_kan_aspp
 from neural_net.mobilevit_backbone import MobileViTEncoder
 
 
@@ -35,6 +36,9 @@ def _build_model(
     aspp_dropout: Optional[float] = None,
     atrous_rates: tuple = (6, 12, 18),
     aspp_separable: bool = False,
+    aspp_kan: bool = False,
+    kan_grid_size: int = 5,
+    kan_spline_order: int = 3,
 ) -> nn.Module:
     """
     Build a DeepLabV3+ model with the requested backbone.
@@ -72,6 +76,12 @@ def _build_model(
         False (default, all earlier runs) keeps standard 3x3 atrous convolutions.
         True replaces each with a depthwise-separable one (depthwise 3x3 atrous +
         pointwise 1x1): same receptive field, far fewer parameters.
+    aspp_kan : bool
+        True replaces the 3x3 convolution of each atrous ASPP branch by a
+        Kolmogorov-Arnold (B-spline) convolution with the same dilation (Lin and
+        Deng, CVCI 2025). Cannot be combined with ``aspp_separable``.
+    kan_grid_size, kan_spline_order : int
+        Grid intervals and B-spline order of the KAN convolutions.
 
     Returns
     -------
@@ -79,6 +89,8 @@ def _build_model(
         A DeepLabV3+ segmentation model.
     """
     mobilevit_variants = ("mobilevit_xxs", "mobilevit_xs", "mobilevit_s")
+    if aspp_kan and aspp_separable:
+        raise ValueError("aspp_kan and aspp_separable cannot both be true.")
 
     if backbone in mobilevit_variants:
         # ------------------------------------------------------------------ #
@@ -123,9 +135,12 @@ def _build_model(
         # Applied after the decoder is built: the encoder wrapper preserves
         # out_channels, so the wiring above is unaffected, and the ASPP surgery
         # needs the decoder to exist.
-        return apply_enhancements(
+        model = apply_enhancements(
             model, attention, strip_pooling, decoder_attention, aspp_dropout
         )
+        if aspp_kan:
+            add_kan_aspp(model, kan_grid_size, kan_spline_order)
+        return model
 
     else:
         # ------------------------------------------------------------------ #
@@ -144,9 +159,12 @@ def _build_model(
             decoder_aspp_separable=bool(aspp_separable),
             **({} if aspp_dropout is None else {"decoder_aspp_dropout": aspp_dropout}),
         )
-        return apply_enhancements(
+        model = apply_enhancements(
             model, attention, strip_pooling, decoder_attention, aspp_dropout
         )
+        if aspp_kan:
+            add_kan_aspp(model, kan_grid_size, kan_spline_order)
+        return model
 
 
 # --------------------------------------------------------------------------- #
@@ -244,6 +262,9 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
         aspp_dropout: Optional[float] = None,
         atrous_rates: tuple = (6, 12, 18),
         aspp_separable: bool = False,
+        aspp_kan: bool = False,
+        kan_grid_size: int = 5,
+        kan_spline_order: int = 3,
         scheduler: Literal["poly", "warmup_cosine"] = "poly",
         warmup_epochs: Optional[int] = None,
         min_lr_ratio: float = 1e-3,
@@ -266,6 +287,9 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
             aspp_dropout,
             tuple(atrous_rates),
             bool(aspp_separable),
+            bool(aspp_kan),
+            int(kan_grid_size),
+            int(kan_spline_order),
         )
 
         # Loss ------------------------------------------------------------- #
