@@ -49,6 +49,24 @@ from neural_net import DeepLabV3Plus, DeepLabV3PlusMobileViT  # noqa: E402
 DEFAULT_LIST = "configs/exclusions/smoke_tiles.txt"
 DEFAULT_SMOKE_CSV = "outputs/smoke/smoke_scores.csv"
 
+# Approximate cloud rule (the dataset ships no cloud masks): a pixel is cloud when it
+# is bright in both blue (B2) and SWIR1 (B6) surface reflectance. Smoke is bright in
+# blue but not in SWIR1, so smoke plumes are not counted; thin cloud edges are missed.
+# Checked visually against the RGB and B7/B5/B4 composites of the cloudiest tiles.
+CLOUD_BLUE = 0.25
+CLOUD_SWIR1 = 0.25
+CLOUDY_TILE_FRAC = 0.10   # a tile is "cloudy" when at least 10% of its valid pixels are cloud
+
+
+def cloud_pixels(root, tile_id):
+    """Boolean (H, W) approximate cloud mask from the raw tile."""
+    import rasterio
+    with rasterio.open(Path(root) / "images" / f"{tile_id}.tif") as r:
+        dn = r.read()
+    refl = haze.to_reflectance(dn)
+    valid = dn[1] > 0
+    return (refl[1] > CLOUD_BLUE) & (refl[5] > CLOUD_SWIR1) & valid, valid
+
 
 def best_checkpoint(fold_dir: Path):
     """Return (path, how) for the fold's best checkpoint."""
@@ -150,7 +168,10 @@ def main():
         cls = DeepLabV3Plus if "encoder_name" in hp else DeepLabV3PlusMobileViT
         model = cls.load_from_checkpoint(
             ckpt, map_location=device, encoder_weights=None).to(device).eval()
-        ds = IndonesiaDataset(root=args.root, folds=[fold], augment=False)
+        # Runs trained with dataset.spectral_indices=true take 11 channels (8 bands + NBR, NDVI, NBR2).
+        n_in = int(hp.get("in_channels", hp.get("n_channels", 8)))
+        ds = IndonesiaDataset(root=args.root, folds=[fold], augment=False,
+                              spectral_indices=(n_in == 11))
         with torch.no_grad():
             for i in range(len(ds)):
                 s = ds[i]
@@ -164,9 +185,16 @@ def main():
                 sc = tile_scores(tp, fp, fn, tn)
                 hot = float(hz.loc[tid, "hot_median"]) if tid in hz.index else float("nan")
                 smoky = tid in smoky_ids
+                cl, valid = cloud_pixels(args.root, tid)
+                cl = torch.from_numpy(cl)
+                cloud_px = int(cl.sum())
+                cloud_frac = cloud_px / max(int(valid.sum()), 1)
                 rows.append(dict(id=tid, scene=scene_key(tid), fold=fold, ckpt=ckpt.name,
                                  gt_px=int(gt.sum()), pred_px=int(pred.sum()),
-                                 tp=tp, fp=fp, fn=fn, tn=tn, **sc, smoky=smoky, hot_median=hot))
+                                 tp=tp, fp=fp, fn=fn, tn=tn, **sc, smoky=smoky, hot_median=hot,
+                                 cloud_frac=cloud_frac, cloudy=cloud_frac >= CLOUDY_TILE_FRAC,
+                                 cloud_px=cloud_px, cloud_pred_burned=int((pred & cl).sum()),
+                                 cloud_gt_burned=int((gt & cl).sum())))
                 if panel_fn is not None:
                     prob = torch.softmax(logits, dim=1)[0, 1].cpu()
                     title = (f"{tid} | fold {fold} | IoU {sc['iou']:.3f}  F1 {sc['f1']:.3f}  "
@@ -193,6 +221,20 @@ def main():
             s = pooled(g)
             print(f"  {name:<14} tiles={len(g):>3}  IoU {s['iou']:.4f}  F1 {s['f1']:.4f}  "
                   f"precision {s['precision']:.4f}  recall {s['recall']:.4f}")
+
+    print(f"\nCloudy vs other tiles (approximate cloud rule, cloudy = cloud >= {CLOUDY_TILE_FRAC:.0%} "
+          "of the tile; pixels pooled over all folds)")
+    for name, g in (("cloudy", df[df.cloudy]), ("not cloudy", df[~df.cloudy])):
+        if len(g):
+            s = pooled(g)
+            print(f"  {name:<14} tiles={len(g):>3}  IoU {s['iou']:.4f}  F1 {s['f1']:.4f}  "
+                  f"precision {s['precision']:.4f}  recall {s['recall']:.4f}")
+    cpx = int(df.cloud_px.sum())
+    if cpx:
+        print(f"  cloud pixels: {cpx}  predicted burned: {int(df.cloud_pred_burned.sum())} "
+              f"({df.cloud_pred_burned.sum() / cpx:.2%})  labelled burned: {int(df.cloud_gt_burned.sum())} "
+              f"({df.cloud_gt_burned.sum() / cpx:.2%})  share of all false positives on cloud: "
+              f"{(df.cloud_pred_burned.sum() - df.cloud_gt_burned.sum()) / max(df.fp.sum(), 1):.2%}")
 
     burned = df[df.gt_px > 0].sort_values("iou")
     print(f"\n{args.worst} lowest-IoU tiles that contain burn")
