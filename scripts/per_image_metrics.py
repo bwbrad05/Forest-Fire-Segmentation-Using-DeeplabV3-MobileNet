@@ -60,9 +60,8 @@ CLOUDY_TILE_FRAC = 0.10   # a tile is "cloudy" when at least 10% of its valid pi
 
 def cloud_pixels(root, tile_id):
     """Boolean (H, W) approximate cloud mask from the raw tile."""
-    import rasterio
-    with rasterio.open(Path(root) / "images" / f"{tile_id}.tif") as r:
-        dn = r.read()
+    from lightning_modules.indonesia_datamodule import _read_tif   # rasterio or tifffile fallback
+    dn = _read_tif(Path(root) / "images" / f"{tile_id}.tif").numpy()
     refl = haze.to_reflectance(dn)
     valid = dn[1] > 0
     return (refl[1] > CLOUD_BLUE) & (refl[5] > CLOUD_SWIR1) & valid, valid

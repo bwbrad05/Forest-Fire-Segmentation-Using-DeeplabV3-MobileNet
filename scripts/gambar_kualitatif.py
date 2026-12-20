@@ -49,7 +49,7 @@ def main():
     a = ap.parse_args()
     device = ("cuda" if torch.cuda.is_available() else "cpu") if a.device == "auto" else a.device
 
-    import rasterio
+    from lightning_modules.indonesia_datamodule import _read_tif   # rasterio or tifffile fallback
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -73,8 +73,7 @@ def main():
             gt = s["mask"].squeeze().numpy() > 0
             tp = int((pred & gt).sum()); fp = int((pred & ~gt).sum()); fn = int((~pred & gt).sum())
             iou = tp / (tp + fp + fn) if tp + fp + fn else float("nan")
-            with rasterio.open(Path(a.root) / "images" / f"{t}.tif") as src:
-                dn = src.read().astype(np.float32)
+            dn = _read_tif(Path(a.root) / "images" / f"{t}.tif").numpy().astype(np.float32)
             valid = dn[1] > 0
             rgb = stretch(np.stack([dn[3], dn[2], dn[1]], -1), valid)
             burn = stretch(np.stack([dn[6], dn[4], dn[3]], -1), valid)
