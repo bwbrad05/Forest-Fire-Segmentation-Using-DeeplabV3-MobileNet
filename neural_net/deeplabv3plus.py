@@ -41,7 +41,7 @@ class DeepLabV3Plus(pl.LightningModule):
         Pretrained weights (e.g. 'imagenet'), or None to train from scratch.
         Valid for multi-band inputs — SMP adapts the first convolution.
     attention : str or None
-        'cbam' (Zhang et al., Sci. Rep. 2024) or 'ca' (Coordinate Attention,
+        'cbam' (Liu et al., Sci. Rep. 2025) or 'ca' (Coordinate Attention,
         Lyu et al., J. Agric. Food Res. 2026) refines the ASPP input and the
         low-level skip. None leaves the encoder untouched.
     strip_pooling : bool

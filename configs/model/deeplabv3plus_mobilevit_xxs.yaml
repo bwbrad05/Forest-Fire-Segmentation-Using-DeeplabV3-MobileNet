@@ -1,5 +1,5 @@
-# Experiment C (primary): DeepLabV3+ + MobileViT-XXS backbone
-# ~1.45 M parameters, ~6.9 GFLOPs @ 8x512x512 (measured) — lightweight, edge-friendly
+# Final model: DeepLabV3+ + MobileViT-XXS backbone + CBAM on the encoder outputs
+# 1,449,894 parameters, 6.93 GFLOPs @ 8x512x512 (measured) — lightweight, edge-friendly
 _target_: neural_net.DeepLabV3PlusMobileViT
 backbone: mobilevit_xxs
 in_channels: 8            # Landsat-8: B1 B2 B3 B4 B5 B6 B7 B9 (paper Table I)
@@ -11,7 +11,7 @@ tta: false                # set true (model.tta=true) for 8-way test-time augmen
 # --- Enhanced DeepLabV3+ modules (Lyu et al., J. Agric. Food Res. 26 (2026) 102680) ---
 # Their Table 4 credits strip pooling + coordinate attention with +6.28 mIoU over
 # the DeepLabV3+ baseline. Each switch is separate so it can be ablated alone.
-attention: null           # cbam | ca -> attention on the ASPP input & low-level skip
+attention: cbam           # final model; null = base model, ca = Coordinate Attention (ASPP input & low-level skip)
 strip_pooling: false      # true -> adds a 6th, strip-pooling branch to the ASPP (their 2.2.3)
 decoder_attention: null   # ca -> re-weights the fused decoder features (their eq. 19-20)
 atrous_rates: [6, 12, 18]   # ASPP dilation rates; eksperimen: model.atrous_rates=[2,4,8]

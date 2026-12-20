@@ -3,12 +3,13 @@
 #
 # CBAM — Convolutional Block Attention Module (Woo et al., ECCV 2018).
 #
-# Motivation for this thesis: Zhang et al. (Sci. Rep. 2024,
-# https://www.nature.com/articles/s41598-024-66060-7) build a lightweight
-# DeepLabV3+ for *burned-area identification* on 512x512 tiles and report CBAM as
-# by far the largest single contributor in their ablation — MIoU 72.97 -> 80.12
-# (+7.15), ahead of transfer learning (+0.63) and deep transitive transfer
-# learning (+2.87). That is the same task, backbone class and tile size as here.
+# Motivation for this thesis: Liu et al., "A lightweight Deeplab V3+ network
+# integrating deep transitive transfer learning and attention mechanism for burned
+# area identification", Sci. Rep. 15, 15969 (2025),
+# https://doi.org/10.1038/s41598-024-66060-7. They integrate CBAM into a
+# MobileNetV2 backbone of a lightweight DeepLabV3+ for burned-area identification
+# (WorldView-2 and Sentinel-2) and report higher accuracy than their comparison
+# methods. That is the same task and backbone class as here.
 #
 # Placement differs from theirs by design. They embed CBAM inside the MobileNetV2
 # bottlenecks; doing the equivalent inside MobileViT would mean editing timm's
@@ -162,7 +163,7 @@ class AttentionEncoder(nn.Module):
     low-level skip, which is what the defaults target.
 
     Both source papers place their attention module at the backbone output,
-    before the ASPP: Zhang et al. (Sci. Rep. 2024) for CBAM, Lyu et al. (JAFR
+    before the ASPP: Liu et al. (Sci. Rep. 2025) for CBAM, Lyu et al. (JAFR
     2026, Fig. 3) for CA. Neither is embedded inside the backbone here, since
     that would insert randomly-initialised layers into the middle of an
     ImageNet-pretrained encoder and undo the transfer learning restored in

@@ -214,9 +214,10 @@ class DeepLabV3PlusMobileViT(pl.LightningModule):
         Only used when loss_fn='bce_dice'.
     attention : str or None
         Attention block on the ASPP input and the low-level skip.
-        'cbam' — Convolutional Block Attention Module. Zhang et al. (Sci. Rep.
-        2024) report it as the largest single gain for lightweight DeepLabV3+
-        burned-area mapping (+7.15 MIoU), ahead of transfer learning.
+        'cbam' — Convolutional Block Attention Module (Woo et al., ECCV 2018),
+        used in a lightweight DeepLabV3+ for burned-area identification by Liu
+        et al. (Sci. Rep. 2025). This is the configuration of the thesis's
+        final model.
         'ca' — Coordinate Attention. Lyu et al. (J. Agric. Food Res. 2026) pair
         it with strip pooling for +6.28 mIoU over their DeepLabV3+ baseline.
     strip_pooling : bool

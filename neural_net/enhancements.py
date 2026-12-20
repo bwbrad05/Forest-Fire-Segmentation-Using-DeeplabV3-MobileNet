@@ -9,7 +9,7 @@
 # the ablation table stays a fair comparison.
 #
 # The modules come from two papers on the same architecture family:
-#   * CBAM on the encoder outputs — Zhang et al., Sci. Rep. 2024
+#   * CBAM on the encoder outputs — Liu et al., Sci. Rep. 2025
 #     (lightweight DeepLabV3+ for burned-area identification).
 #   * Strip pooling in the ASPP, coordinate attention on the encoder output, and
 #     coordinate-attention weighting of the fused decoder features — Lyu et al.,
