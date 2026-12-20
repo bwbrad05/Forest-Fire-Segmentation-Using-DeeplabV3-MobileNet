@@ -14,8 +14,8 @@
          from PyPI and the GPU sits idle with no error message.
       3. rasterio is deliberately absent. Its pip wheel bundles its own GDAL,
          which corrupts the heap next to conda's copy (silent 0xC0000374 exit).
-         The pipeline reads pixel arrays only and falls back to tifffile, which
-         returns bit-identical data.
+         The pipeline reads pixel arrays only, with tifffile, which returns
+         bit-identical data.
 
     This environment adds tensorboard on top of the old one, so training curves
     can be watched live rather than only plotted after the fact.

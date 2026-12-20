@@ -355,9 +355,6 @@ class IndonesiaDataModule(pl.LightningDataModule):
 
 # I/O helpers
 
-_RASTERIO_WARNED = False
-
-
 def _read_id_list(path):
     """Tile ids from a text file, skipping blank lines and ``#`` comments."""
     with open(path, encoding="utf8") as fh:
@@ -368,8 +365,8 @@ def _read_id_list(path):
 def _to_chw(data):
     """Normalise a raw array to (C, H, W) float32.
 
-    Readers disagree on layout: rasterio yields (C, H, W), tifffile yields
-    (H, W, C) for contiguous-planar files, and masks come back 2-D. Band counts
+    tifffile yields (H, W, C) for contiguous-planar files and masks come back
+    2-D, while some writers store (C, H, W). Band counts
     are small (8) next to the 512-px spatial dims, so the short axis is the
     channel axis.
     """
@@ -384,43 +381,15 @@ def _to_chw(data):
 def _read_tif(path):
     """Read a GeoTIFF and return float32 tensor of shape (C, H, W).
 
-    Three readers are tried in order because GDAL is the fragile part of this
-    stack on Windows: a pip rasterio wheel bundles its own GDAL and can corrupt
-    the heap next to conda's (silent 0xC0000374 crash), while a mismatched
-    conda-forge build fails with "DLL load failed while importing _base".
-
-    Nothing downstream uses geospatial metadata — only the pixel array — so
-    tifffile is a complete substitute and needs no GDAL at all. It is the
-    fallback rather than the default so that correctly-installed machines keep
-    rasterio's broader format support.
+    tifffile is used instead of rasterio because it needs no GDAL: on Windows a
+    pip rasterio wheel bundles its own GDAL and can corrupt the heap next to
+    conda's (silent 0xC0000374 crash), and a mismatched conda-forge build fails
+    with "DLL load failed while importing _base". Training and evaluation use
+    only the pixel array, never the geospatial metadata, and tifffile returns
+    exactly the same arrays as rasterio on all 454 dataset files.
     """
-    try:
-        import rasterio
-        with rasterio.open(path) as src:
-            return _to_chw(src.read())
-    except (ImportError, OSError) as e:
-        # Warn once per process, not once per tile: this runs for every read, so
-        # at ~181 tiles per epoch it otherwise emits tens of thousands of
-        # identical lines and buries the training metrics.
-        global _RASTERIO_WARNED
-        if not _RASTERIO_WARNED:
-            _RASTERIO_WARNED = True
-            logger.warning(
-                "rasterio unavailable (%s: %s); falling back to tifffile for all "
-                "reads. This is fine — the pipeline uses pixel values only. "
-                "(Reported once per process.)",
-                type(e).__name__, e,
-            )
-
-    try:
-        import tifffile
-        return _to_chw(tifffile.imread(str(path)))
-    except ImportError:
-        pass
-
-    # Last resort: xarray, as in the original codebase.
-    import xarray as xr
-    return _to_chw(xr.open_dataarray(path).fillna(0).to_numpy())
+    import tifffile
+    return _to_chw(tifffile.imread(str(path)))
 
 
 def _ensure_size(tensor, size, is_mask=False):

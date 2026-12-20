@@ -49,7 +49,7 @@ def main():
     a = ap.parse_args()
     device = ("cuda" if torch.cuda.is_available() else "cpu") if a.device == "auto" else a.device
 
-    from lightning_modules.indonesia_datamodule import _read_tif   # rasterio or tifffile fallback
+    from lightning_modules.indonesia_datamodule import _read_tif   # tifffile reader
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

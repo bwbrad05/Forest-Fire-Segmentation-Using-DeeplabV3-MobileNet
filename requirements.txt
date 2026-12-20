@@ -24,8 +24,8 @@
 #
 # rasterio is intentionally absent. Its pip wheel bundles its own GDAL, which can
 # crash next to conda's GDAL (silent 0xC0000374). The pipeline only reads pixel
-# arrays, so indonesia_datamodule.py falls back to tifffile (identical arrays).
-# Install rasterio (1.4.4) only if you need geospatial metadata.
+# arrays, so indonesia_datamodule.py reads every tile with tifffile (identical
+# arrays). Only the optional web demo (webapp/requirements.txt) needs rasterio.
 #
 # Keep the environment pure-pip. Mixing conda-installed scientific packages pulls
 # in a second OpenMP runtime and the process aborts with "OMP: Error #15".
